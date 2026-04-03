@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>位置共享</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2em;
+        }
+
+        .info-card {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+
+        .label {
+            color: #666;
+            font-weight: bold;
+        }
+
+        .value {
+            color: #333;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        .status-active {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-inactive {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        #map {
+            width: 100%;
+            height: 400px;
+            border-radius: 15px;
+            margin-top: 20px;
+            background: #e0e0e0;
+        }
+
+        .share-link {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            word-break: break-all;
+        }
+
+        .share-link input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 0.9em;
+            margin-top: 10px;
+        }
+
+        .note {
+            background: #d1ecf1;
+            color: #0c5460;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📍 位置共享</h1>
+
+        <div id="status" class="status status-inactive">
+            未开始共享位置
+        </div>
+
+        <div class="info-card">
+            <div class="info-row">
+                <span class="label">纬度：</span>
+                <span class="value" id="latitude">--</span>
+            </div>
+            <div class="info-row">
+                <span class="label">经度：</span>
+                <span class="value" id="longitude">--</span>
+            </div>
+            <div class="info-row">
+                <span class="label">精度：</span>
+                <span class="value" id="accuracy">--</span>
+            </div>
+            <div class="info-row">
+                <span class="label">更新时间：</span>
+                <span class="value" id="updateTime">--</span>
+            </div>
+        </div>
+
+        <button class="btn btn-success" id="startBtn" onclick="startSharing()">
+            开始共享位置
+        </button>
+
+        <button class="btn btn-danger" id="stopBtn" onclick="stopSharing()" style="display: none;">
+            停止共享
+        </button>
+
+        <button class="btn btn-primary" onclick="openInMap()">
+            在地图中查看
+        </button>
+
+        <div class="share-link" id="shareLink" style="display: none;">
+            <strong>分享链接：</strong>
+            <input type="text" id="linkInput" readonly>
+            <button class="btn btn-primary" style="margin-top: 10px;" onclick="copyLink()">
+                复制链接
+            </button>
+        </div>
+
+        <div class="note">
+            <strong>使用说明：</strong><br>
+            1. 点击"开始共享位置"允许浏览器获取位置<br>
+            2. 位置会实时更新<br>
+            3. 可以复制链接分享给家人<br>
+            4. 此应用完全透明，不会隐藏或后台运行
+        </div>
+    </div>
+
+    <script>
+        let watchId = null;
+        let currentPosition = null;
+
+        function startSharing() {
+            if (!navigator.geolocation) {
+                alert('您的浏览器不支持定位功能');
+                return;
+            }
+
+            document.getElementById('startBtn').style.display = 'none';
+            document.getElementById('stopBtn').style.display = 'block';
+            document.getElementById('status').className = 'status status-active';
+            document.getElementById('status').textContent = '正在共享位置...';
+
+            watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    currentPosition = position;
+                    updateDisplay(position);
+                },
+                (error) => {
+                    alert('获取位置失败: ' + error.message);
+                    stopSharing();
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 5000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        function stopSharing() {
+            if (watchId !== null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+
+            document.getElementById('startBtn').style.display = 'block';
+            document.getElementById('stopBtn').style.display = 'none';
+            document.getElementById('status').className = 'status status-inactive';
+            document.getElementById('status').textContent = '已停止共享位置';
+        }
+
+        function updateDisplay(position) {
+            const lat = position.coords.latitude.toFixed(6);
+            const lng = position.coords.longitude.toFixed(6);
+            const acc = position.coords.accuracy.toFixed(0);
+            const time = new Date().toLocaleString('zh-CN');
+
+            document.getElementById('latitude').textContent = lat;
+            document.getElementById('longitude').textContent = lng;
+            document.getElementById('accuracy').textContent = acc + ' 米';
+            document.getElementById('updateTime').textContent = time;
+
+            // 生成分享链接
+            const shareUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+            document.getElementById('linkInput').value = shareUrl;
+            document.getElementById('shareLink').style.display = 'block';
+        }
+
+        function openInMap() {
+            if (!currentPosition) {
+                alert('请先开始共享位置');
+                return;
+            }
+
+            const lat = currentPosition.coords.latitude;
+            const lng = currentPosition.coords.longitude;
+            const url = `https://www.google.com/maps?q=${lat},${lng}`;
+            window.open(url, '_blank');
+        }
+
+        function copyLink() {
+            const input = document.getElementById('linkInput');
+            input.select();
+            document.execCommand('copy');
+            alert('链接已复制到剪贴板');
+        }
+    </script>
+</body>
+</html>
